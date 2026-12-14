@@ -1,0 +1,75 @@
+
+#include <Arduino.h>
+
+constexpr int MICROPHONE_PIN = 35;
+
+constexpr int CLAP_THRESHOLD = 600;
+
+constexpr unsigned long CLAP_LOCKOUT = 500;
+
+
+unsigned long lastClapTime = 0;
+
+int baseline = 0;
+
+void setup()
+{
+    Serial.begin(115200);
+
+    analogReadResolution(12);
+
+    // MAX4466 nach dem Einschalten stabilisieren lassen
+    delay(1000);
+
+}
+
+
+void loop()
+{
+    static unsigned long windowStart = millis();
+
+    static int minValue = 4095;
+    static int maxValue = 0;
+    static long sum = 0;
+    static int count = 0;
+
+    int reading = analogRead(MICROPHONE_PIN);
+
+    minValue = min(minValue, reading);
+    maxValue = max(maxValue, reading);
+    sum += reading;
+    count++;
+
+    if (millis() - windowStart >= 100)
+    {
+        int average = sum / count;
+        int amplitude = maxValue - minValue;
+
+        Serial.print("Min: ");
+        Serial.print(minValue);
+
+        Serial.print(" | Max: ");
+        Serial.print(maxValue);
+
+        Serial.print(" | Mittel: ");
+        Serial.print(average);
+
+        Serial.print(" | Amplitude: ");
+        Serial.println(amplitude);
+
+        if (amplitude > CLAP_THRESHOLD && millis() - lastClapTime > CLAP_LOCKOUT)
+        {
+            Serial.println("Klatsch erkannt!");
+            lastClapTime = millis();
+        }
+
+        minValue = 4095;
+        maxValue = 0;
+        sum = 0;
+        count = 0;
+
+        windowStart = millis();
+    }
+
+
+}
