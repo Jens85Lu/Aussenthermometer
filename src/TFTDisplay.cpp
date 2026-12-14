@@ -122,7 +122,12 @@ void TFTDisplay::drawTemperatureValue()
     tft.setTextSize(6);
     tft.setCursor(25, 55);
 
+    temperature = round(temperature * 10.0f) / 10.0f;
     int integerPart = static_cast<int>(temperature);
+    if (temperature < 0 && integerPart == 0)
+        {
+            tft.print("-");
+        }
     tft.print(integerPart);
 
     // Position nach der Ganzzahl merken
@@ -231,7 +236,8 @@ void TFTDisplay::drawTemperatureGraph()
     tft.drawFastHLine(GRAPH_LEFT, middleY, GRAPH_WIDTH, 0x4208);
 
     // Mittlere Y-Achsenbeschriftung
-    if (middleTemp != graphMin && middleTemp != graphMax)
+    int integerPart = static_cast<int>(temperature);
+    if (middleTemp != graphMin && middleTemp != graphMax && middleTemp - integerPart == 0)
     {
         tft.setCursor(0, middleY - 7);
         tft.print(middleTemp, 0);

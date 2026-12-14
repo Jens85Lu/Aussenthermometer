@@ -1,3 +1,4 @@
+
 #include <Arduino.h>
 #include "NTC.h"
 #include "TFTDisplay.h"
@@ -5,69 +6,146 @@
 #include "app_data.h"
 #include "Button.h"
 
+// --------------------------------------------------
+// Hardware
+// --------------------------------------------------
+
 TFTDisplay tftDisplay;
-NTC ntc(34, 32);
+NTC ntc(34);
 Button button(17);
-constexpr unsigned long SENSOR_INTERVAL = 2000;
-unsigned long lastSensorTime = 0;
 
 constexpr int MICROPHONE_PIN = 35;
+
+// --------------------------------------------------
+// Sensor-Messung
+// --------------------------------------------------
+
+constexpr unsigned long SENSOR_INTERVAL = 2000; // Start einer Messreihe alle 2 s
+constexpr unsigned long SAMPLE_INTERVAL = 10;   // Abstand zwischen Messpaaren
+constexpr int SENSOR_SAMPLES = 30;              // Anzahl der Messpaare
+
+unsigned long lastSensorTime = 0;
+
+// --------------------------------------------------
+// Mikrofon / Klatscherkennung
+// --------------------------------------------------
+
 constexpr int CLAP_THRESHOLD = 3000;
 constexpr unsigned long CLAP_LOCKOUT = 800;
+constexpr unsigned long MIC_SAMPLE_INTERVAL = 1; // Mindestabstand in ms
+
 unsigned long lastClapTime = 0;
+
+// --------------------------------------------------
+// Hilfsfunktion: Batteriespannung messen
+// --------------------------------------------------
 
 float readBatteryVoltage()
 {
-    int totalMillivolts = 0;
-    constexpr int SAMPLES = 30;
-
-    for (int i = 0; i < SAMPLES; ++i)
-    {
-        totalMillivolts += analogReadMilliVolts(32);
-        delay(10);
-    }
-
-    return 2.0f * (static_cast<float>(totalMillivolts) / SAMPLES);
+    // Spannungsteiler-Faktor 2 berücksichtigen
+    return 2.0f * analogReadMilliVolts(32);
 }
+
+// --------------------------------------------------
+// Setup
+// --------------------------------------------------
 
 void setup()
 {
     Serial.begin(115200);
 
+    analogSetPinAttenuation(32, ADC_11db);
+
     tftDisplay.init();
-    button.init(); 
+    button.init();
     ntc.init();
+
     tftDisplay.setCurrentPage(Screen::TEMPERATURE_CHART);
 
     Serial.println("Temperaturstation gestartet");
 }
 
+// --------------------------------------------------
+// Hauptschleife
+// --------------------------------------------------
+
 void loop()
-{   
-    static int averageCount = 0;
+{
     unsigned long now = millis();
 
-    if (now - lastSensorTime >= SENSOR_INTERVAL)
+    // ==============================================
+    // 1. Mikrofon abtasten
+    // ==============================================
+
+    static unsigned long lastMicSampleTimeUs = 0;
+    static unsigned long maxMicSampleGapUs = 0;
+    static unsigned long lastMicDiagnosticTime = now;
+
+    static bool hasPreviousMicSample = false;
+
+    static unsigned long windowStart = now;
+    static int minValue = 4095;
+    static int maxValue = 0;
+
+    // Mikrofon höchstens einmal pro Millisekunde abtasten.
+    unsigned long sampleTimeUs = micros();
+
+    if (!hasPreviousMicSample ||
+        sampleTimeUs - lastMicSampleTimeUs >= MIC_SAMPLE_INTERVAL * 1000UL)
     {
-        lastSensorTime = now;
-
-        float ucc = readBatteryVoltage();
-        float temperature = ntc.measure(ucc);
-        averaging_update(temperature);
-
-        update_appData(temperature);
-
-        Serial.print("Aussentemperatur: ");
-        Serial.print(temperature, 1);
-        Serial.println(" °C");
-        if (averageCount++ % AVERAGE_COUNT == 0) // Update display every 5 readings
+        if (hasPreviousMicSample)
         {
-            Serial.print ("Durchschnittstemperatur: ");
-            Serial.print(app.averageTemperature, 1);
-            Serial.println(" °C");
-            tftDisplay.setMeasurements(app.averageTemperature, 0);
+            unsigned long gap = sampleTimeUs - lastMicSampleTimeUs;
+            maxMicSampleGapUs = max(maxMicSampleGapUs, gap);
         }
+
+        int reading = analogRead(MICROPHONE_PIN);
+
+        minValue = min(minValue, reading);
+        maxValue = max(maxValue, reading);
+
+        lastMicSampleTimeUs = sampleTimeUs;
+        hasPreviousMicSample = true;
     }
+
+    // Diagnose: Wie groß war der maximale Abstand zwischen Samples?
+    now = millis();
+
+    if (now - lastMicDiagnosticTime >= 1000)
+    {
+        Serial.print("Max. Mikrofon-Sampleabstand: ");
+        Serial.print(maxMicSampleGapUs);
+        Serial.println(" us");
+
+        maxMicSampleGapUs = 0;
+        lastMicDiagnosticTime = now;
+    }
+
+    // Alle 100 ms die Mikrofonamplitude auswerten.
+    if (now - windowStart >= 100)
+    {
+        int amplitude = maxValue - minValue;
+
+        if (amplitude > CLAP_THRESHOLD &&
+            now - lastClapTime > CLAP_LOCKOUT)
+        {
+            Serial.println("Klatsch erkannt!");
+            Serial.print("Amplitude: ");
+            Serial.println(amplitude);
+
+            lastClapTime = now;
+            tftDisplay.nextPage();
+        }
+
+        // Neues Messfenster beginnen.
+        minValue = 4095;
+        maxValue = 0;
+        windowStart = now;
+    }
+
+    // ==============================================
+    // 2. Taster abfragen
+    // ==============================================
 
     if (button.isPressed())
     {
@@ -75,36 +153,76 @@ void loop()
         tftDisplay.nextPage();
     }
 
-    static unsigned long windowStart = millis();
+    // ==============================================
+    // 3. Sensor-Messreihe durchführen
+    // ==============================================
 
-    static int minValue = 4095;
-    static int maxValue = 0;
-  
+    static bool collectingSamples = false;
+    static unsigned long lastSamplePairTime = 0;
 
-    int reading = analogRead(MICROPHONE_PIN);
+    static int samplePairCount = 0;
+    static float uccMillivoltSum = 0.0f;
+    static int ntcMillivoltSum = 0;
 
-    minValue = min(minValue, reading);
-    maxValue = max(maxValue, reading);
+    static int averageCount = 0;
 
-    if (millis() - windowStart >= 100)
+    now = millis();
+
+    // Eine neue Messreihe starten, wenn das Intervall abgelaufen ist.
+    if (!collectingSamples && now - lastSensorTime >= SENSOR_INTERVAL)
     {
-        int amplitude = maxValue - minValue;
-        //Serial.println("Amplitude: " + String(amplitude));
+        lastSensorTime = now;
+        collectingSamples = true;
 
-        if (amplitude > CLAP_THRESHOLD && millis() - lastClapTime > CLAP_LOCKOUT)
+        // Erste Messung sofort ermöglichen.
+        lastSamplePairTime = now - SAMPLE_INTERVAL;
+    }
+
+    // Während einer Messreihe alle 10 ms ein Messpaar aufnehmen.
+    if (collectingSamples && now - lastSamplePairTime >= SAMPLE_INTERVAL)
+    {
+        // UCC und NTC möglichst unmittelbar nacheinander messen.
+        uccMillivoltSum += readBatteryVoltage();
+        ntcMillivoltSum += analogReadMilliVolts(34);
+
+        samplePairCount++;
+        lastSamplePairTime = millis();
+
+        // Nach 30 Messpaaren Mittelwerte bilden.
+        if (samplePairCount >= SENSOR_SAMPLES)
         {
-            Serial.println("Klatsch erkannt!");
-            Serial.print("Amplitude: ");
-            Serial.println(amplitude);
-            lastClapTime = millis();
-          
-            tftDisplay.nextPage();
-        
+            float averageUccMillivolts =
+                uccMillivoltSum / SENSOR_SAMPLES;
+
+            float averageNtcMillivolts =
+                static_cast<float>(ntcMillivoltSum) / SENSOR_SAMPLES;
+
+            // Aus den gemittelten Spannungen die Temperatur berechnen.
+            float temperature =
+                ntc.measure(averageUccMillivolts, averageNtcMillivolts);
+
+            averaging_update(temperature);
+            update_appData(temperature);
+
+            Serial.print("Aussentemperatur: ");
+            Serial.print(temperature, 1);
+            Serial.println(" °C");
+
+            // Anzeige entsprechend AVERAGE_COUNT aktualisieren.
+            if (averageCount++ % AVERAGE_COUNT == 0)
+            {
+                Serial.print("Durchschnittstemperatur: ");
+                Serial.print(app.averageTemperature, 1);
+                Serial.println(" °C");
+
+                tftDisplay.setMeasurements(app.averageTemperature, 0);
+            }
+
+            // Messreihe zurücksetzen.
+            uccMillivoltSum = 0.0f;
+            ntcMillivoltSum = 0;
+            samplePairCount = 0;
+            collectingSamples = false;
         }
-
-        minValue = 4095;
-        maxValue = 0;
-
-        windowStart = millis();
     }
 }

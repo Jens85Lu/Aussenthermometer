@@ -2,7 +2,7 @@
 #include "NTC.h"
 
 
-NTC::NTC(int ntcPin, int uccPin): _ntcPin(ntcPin), _uccPin(uccPin)
+NTC::NTC(int ntcPin): _ntcPin(ntcPin)
     {
         
     }
@@ -10,19 +10,10 @@ NTC::NTC(int ntcPin, int uccPin): _ntcPin(ntcPin), _uccPin(uccPin)
 void NTC::init() {
     analogReadResolution(12);
     analogSetPinAttenuation(_ntcPin, ADC_11db);
-    analogSetPinAttenuation(_uccPin, ADC_11db);
 }
 
-float NTC::measure(float uccMillivolts) {
-    constexpr int SAMPLES = 30;
-    int totalMillivolts = 0;
-    for (int i = 0; i < SAMPLES; ++i) {
-        totalMillivolts += analogReadMilliVolts(_ntcPin);
-        delay(10);
-    }
-    float averageMillivolts = static_cast<float>(totalMillivolts) / SAMPLES;
-
-    float resistance = toR(averageMillivolts, uccMillivolts);
+float NTC::measure(float uccMillivolts, float ntcMillivolts) {
+    float resistance = toR(ntcMillivolts, uccMillivolts);
 
     if (isnan(resistance)) {
         return NAN;
