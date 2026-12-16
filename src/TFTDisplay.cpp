@@ -1,5 +1,6 @@
 #include "TFTDisplay.h"
 #include "app_data.h"
+#include "config.h"
 
 TFTDisplay::TFTDisplay()
     : tft(TFT_CS, TFT_DC, TFT_RST)
@@ -151,38 +152,73 @@ void TFTDisplay::drawTemperatureValue()
     printTemperatureUnit(color);
 }
 
+void TFTDisplay::printTimeLabel(int minutes)
+{
+    int hours = minutes / 60;
+    int remainingMinutes = minutes % 60;
+
+    if (hours == 0)
+    {
+        tft.print(minutes);
+        tft.print("m");
+    }
+    else if (remainingMinutes == 0)
+    {
+        tft.print(hours);
+        tft.print("h");
+    }
+    else
+    {
+        tft.print(hours);
+        tft.print("h");
+        tft.print(remainingMinutes);
+        tft.print("m");
+    }
+}
+
 void TFTDisplay::drawTemperatureGraph()
 {
     constexpr int GRAPH_POINTS = 132;
 
-    int count = app.validSamples;
-
-    if (count > GRAPH_POINTS)
-        count = GRAPH_POINTS;
+    int count = min(app.validSamples, DISPLAY_HISTORY_POINTS);
 
     tft.setRotation(1);
     tft.fillScreen(0x0861);
 
-    // Überschrift
-    tft.setTextSize(1);
-    tft.setTextColor(0xFD20);
-    tft.setCursor(4, 4);
-    tft.print("TEMPERATUR 24h");
-
     if (count < 2)
     {
-        tft.setCursor(35, 60);
-        tft.print("Collecting data...");
+        tft.setTextSize(2);
+        tft.setTextColor(0xFD20);
+
+        tft.setCursor(15, 45);
+        tft.print(DISPLAY_HISTORY_POINTS / 60);
+        tft.print("h Diagramm");
+
+        tft.setTextSize(2);
+        tft.setCursor(15, 75);
+        tft.print("Warte 2min");
+
         return;
     }
-
-    // Temperaturminimum und -maximum
-    float minTemp = app.temperatureHistory[app.historyIndex];
-    float maxTemp = minTemp;
+    else
+    {
+        // Überschrift
+        tft.setTextSize(1);
+        tft.setTextColor(0xFD20);
+        tft.setCursor(4, 4);
+        tft.print("TEMPERATUR ");
+        tft.print(DISPLAY_HISTORY_POINTS / 60);
+        tft.print("h");
+    }
 
     int oldestIndex =
         (app.historyIndex - count + 1 + HISTORY_SIZE) % HISTORY_SIZE;
 
+    // Temperaturminimum und -maximum
+    float minTemp = app.temperatureHistory[oldestIndex];
+    float maxTemp = minTemp;
+
+    
     for (int i = 0; i < count; i++)
     {
         int index = (oldestIndex + i) % HISTORY_SIZE;
@@ -274,42 +310,73 @@ void TFTDisplay::drawTemperatureGraph()
 
     // X-Achse
     tft.setTextSize(1);
-
-    // Tick bei 24h (x = 0) bewusst weggelassen
-    tft.drawFastVLine(GRAPH_LEFT + GRAPH_WIDTH / 2,
-                      GRAPH_BOTTOM - 3, 4, ST77XX_WHITE);
-
-    tft.drawFastVLine(GRAPH_RIGHT, GRAPH_BOTTOM - 3, 4, ST77XX_WHITE);
-
     tft.setTextColor(0xFC60);
 
+    // Tick-Markierungen
+    tft.drawFastVLine(GRAPH_LEFT + GRAPH_WIDTH / 2,
+                    GRAPH_BOTTOM - 3, 4, ST77XX_WHITE);
+
+    tft.drawFastVLine(GRAPH_RIGHT,
+                    GRAPH_BOTTOM - 3, 4, ST77XX_WHITE);
+
+    // Linke Beschriftung
     tft.setCursor(GRAPH_LEFT, 116);
-    tft.print("24h");
+    printTimeLabel(DISPLAY_HISTORY_POINTS);
 
+    // Mittlere Beschriftung
     tft.setCursor(GRAPH_LEFT + GRAPH_WIDTH / 2 - 7, 116);
-    tft.print("12h");
+    printTimeLabel(DISPLAY_HISTORY_POINTS / 2);
 
+    // Rechte Beschriftung
     tft.setCursor(GRAPH_RIGHT - 13, 116);
-    tft.print("0h");
+    printTimeLabel(0);
 
     // Temperaturkurve zeichnen
     int previousX = 0;
     int previousY = 0;
 
-    for (int i = 0; i < count; i++)
-    {
-        int index = (oldestIndex + i) % HISTORY_SIZE;
-        float temp = app.temperatureHistory[index];
+    int outputPoints = (count < GRAPH_POINTS) ? count : GRAPH_POINTS;
 
-        // X: ältester Wert links, neuester rechts
+    for (int pixel = 0; pixel < outputPoints; pixel++)
+    {
+        float temp;
+
+        // Weniger als 132 Werte: jeden Messwert einzeln verwenden
+        if (count < GRAPH_POINTS)
+        {
+            int index = (oldestIndex + pixel) % HISTORY_SIZE;
+            temp = app.temperatureHistory[index];
+        }
+        else
+        {
+            // Mehr als 132 Werte: Resampling durch Mittelwertbildung
+            int start = pixel * count / GRAPH_POINTS;
+            int end = (pixel + 1) * count / GRAPH_POINTS;
+
+            float sum = 0.0f;
+
+            for (int i = start; i < end; i++)
+            {
+                int index = (oldestIndex + i) % HISTORY_SIZE;
+                sum += app.temperatureHistory[index];
+            }
+
+            temp = sum / (end - start);
+        }
+
+        // Position innerhalb des Zeitfensters
+        int historyPosition = pixel * (count - 1) / (outputPoints - 1);
+
         int x = GRAPH_RIGHT -
-                (count - 1 - i) * GRAPH_WIDTH / (GRAPH_POINTS - 1);
+                (count - 1 - historyPosition) *
+                GRAPH_WIDTH / (DISPLAY_HISTORY_POINTS - 1);
 
         // Y: Temperatur auf Displaykoordinaten abbilden
         int y = GRAPH_BOTTOM -
-                GRAPH_HEIGHT * (temp - graphMin) / (graphMax - graphMin);
+                GRAPH_HEIGHT * (temp - graphMin) /
+                (graphMax - graphMin);
 
-        if (i > 0)
+        if (pixel > 0)
         {
             tft.drawLine(previousX, previousY, x, y, ST77XX_GREEN);
         }

@@ -39,5 +39,8 @@ private:
     void drawTemperatureGraph();
     
     void printTemperatureUnit(uint16_t color);
+
+    void printTimeLabel(int minutes);
+    
     void drawSnowflake(int x, int y, uint16_t color);
 };
