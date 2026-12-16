@@ -12,7 +12,7 @@ class TFTDisplay
 public:
     TFTDisplay();
     void init();
-    void setMeasurements(float temperature, float soilMoisture);
+    void setTemperature(float temperature);
     void nextPage();
     void previousPage();
     void drawCurrentPage();
@@ -22,6 +22,7 @@ private:
     // Zustand
     Screen currentPage = Screen::TEMPERATURE;
     float temperature = 0.0f;
+    float tempHistory= 0.0f;
     float soilMoisture = 0.0f;
 
     // Hardware-Konfiguration
@@ -37,4 +38,5 @@ private:
     void drawTemperatureGraph();
     
     void printTemperatureUnit(uint16_t color);
+    void drawSnowflake(int x, int y, uint16_t color);
 };

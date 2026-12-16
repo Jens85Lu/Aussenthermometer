@@ -19,12 +19,12 @@ void TFTDisplay::setCurrentPage(Screen page)
     drawCurrentPage();
 }
 
-void TFTDisplay::setMeasurements(float temperature, float soilMoisture)
+void TFTDisplay::setTemperature(float temperature)
 {
     this->temperature = temperature;
-    this->soilMoisture = soilMoisture;
     drawCurrentPage();
 }
+
 
 void TFTDisplay::drawCurrentPage()
 {
@@ -36,9 +36,6 @@ void TFTDisplay::drawCurrentPage()
     case Screen::TEMPERATURE_CHART:
         drawTemperatureGraph();
         break;
-    // case Screen::SOIL_MOISTURE_CHART:
-    //     drawSoilMoistureGraph();
-    //     break;
     default:
         currentPage = Screen::TEMPERATURE;
         drawTemperatureValue();
@@ -95,9 +92,24 @@ void TFTDisplay::drawTemperatureValue()
 {
     tft.setRotation(1);
     tft.fillScreen(0x0861);
+
+    // Temperaturabhängige Farbe
+    uint16_t color;
+
+    static bool frost = false;
+    if (temperature < 0)
+    {
+        frost = true;
+        color = 0x051F;
+        
+    } else 
+    {
+        frost = false;
+        color = 0xFD20;
+    }
     
     // Überschrift
-    tft.setTextColor(0x7DDF);
+    tft.setTextColor(color);
     tft.setTextSize(1);
     tft.setCursor(8, 19);
     tft.print("AUSSENTEMPERATUR");
@@ -105,45 +117,35 @@ void TFTDisplay::drawTemperatureValue()
     // Obere Trennlinie
         tft.drawFastHLine(8, 32, 144, 0x528A);
 
-    // Temperaturabhängige Farbe
-    uint16_t color;
-
-    if (temperature < 8.0f)
-        color = 0x051F;
-    else if (temperature < 18.0f)
-        color = 0x07E0;
-    else if (temperature < 25.0f)
-        color = 0xFD20;
-    else
-        color = 0xF800;
-
     // Ganzzahl groß zeichnen
-    tft.setTextColor(color);
-    tft.setTextSize(6);
+    tft.setTextSize(7);
     tft.setCursor(25, 55);
 
     temperature = round(temperature * 10.0f) / 10.0f;
+    
+    if(frost)
+    {
+        drawSnowflake(140,19, 0x051F);
+    }
+
+    tft.setTextColor(color);
+
+    temperature = fabsf(temperature);
     int integerPart = static_cast<int>(temperature);
-    if (temperature < 0 && integerPart == 0)
-        {
-            tft.print("-");
-        }
     tft.print(integerPart);
 
     // Position nach der Ganzzahl merken
     int x = tft.getCursorX();
 
     // Komma und Nachkommastelle kleiner zeichnen
-    tft.setTextSize(3);
-    tft.setCursor(x-5, 75);
+    tft.setTextSize(4);
+    tft.setCursor(x-9, 75);
     tft.print(".");
     tft.print(abs(static_cast<int>(temperature * 10)) % 10);
 
     // Gradzeichen und Celsius
     printTemperatureUnit(color);
 }
-
-
 
 void TFTDisplay::drawTemperatureGraph()
 {
@@ -214,7 +216,7 @@ void TFTDisplay::drawTemperatureGraph()
     tft.setTextSize(2);
     tft.setTextColor(0xFD20);
     tft.setCursor(108, 3);
-    tft.print(app.averageTemperature, 1);
+    tft.print(temperature, 1);
     //tft.print("C");
 
     // Y-Achsenbeschriftung
@@ -231,13 +233,24 @@ void TFTDisplay::drawTemperatureGraph()
     tft.drawFastVLine(GRAPH_LEFT, GRAPH_TOP, GRAPH_HEIGHT, 0x7BEF);
     tft.drawFastHLine(GRAPH_LEFT, GRAPH_BOTTOM, GRAPH_WIDTH, 0x7BEF);
 
-    // Mittlere Hilfslinie
+    // Drei innere Hilfslinien teilen den Graphbereich in fünf Linien je Achse,
+    // einschließlich der beiden Achsen.
+    constexpr int GRID_DIVISIONS = 4;
+    for (int division = 1; division < GRID_DIVISIONS; division++)
+    {
+        int gridY = GRAPH_TOP + GRAPH_HEIGHT * division / GRID_DIVISIONS;
+        int gridX = GRAPH_LEFT + GRAPH_WIDTH * division / GRID_DIVISIONS;
+        tft.drawFastHLine(GRAPH_LEFT, gridY, GRAPH_WIDTH, 0x4208);
+        tft.drawFastVLine(gridX, GRAPH_TOP, GRAPH_HEIGHT, 0x4208);
+    }
+
+    tft.drawFastHLine(GRAPH_LEFT, GRAPH_TOP, GRAPH_WIDTH, 0x4208);
+    tft.drawFastVLine(GRAPH_RIGHT, GRAPH_TOP, GRAPH_HEIGHT, 0x4208);
+
     int middleY = GRAPH_TOP + GRAPH_HEIGHT / 2;
-    tft.drawFastHLine(GRAPH_LEFT, middleY, GRAPH_WIDTH, 0x4208);
 
     // Mittlere Y-Achsenbeschriftung
-    int integerPart = static_cast<int>(temperature);
-    if (middleTemp != graphMin && middleTemp != graphMax && middleTemp - integerPart == 0)
+    if (fabs(middleTemp - roundf(middleTemp)) < 0.001f)
     {
         tft.setCursor(0, middleY - 7);
         tft.print(middleTemp, 0);
@@ -325,4 +338,50 @@ void TFTDisplay::printTemperatureUnit(uint16_t color)
     tft.setCursor(x + 11, y);
     tft.setTextColor(color);
     //tft.print("C");
+}
+
+void TFTDisplay::drawSnowflake(int x, int y, uint16_t color)
+{
+    constexpr float PI_F = 3.14159265f;
+    constexpr float ARM_LENGTH = 12.0f;
+
+    // Sechs gleichmäßig verteilte Arme
+    for (int i = 0; i < 6; i++)
+    {
+        float angle = i * PI_F / 3.0f;
+
+        float dx = cosf(angle);
+        float dy = sinf(angle);
+
+        // Hauptarm
+        int endX = x + lroundf(ARM_LENGTH * dx);
+        int endY = y + lroundf(ARM_LENGTH * dy);
+
+        tft.drawLine(x, y, endX, endY, color);
+
+        // Zwei symmetrische Verzweigungen pro Arm
+        for (float position : {0.45f, 0.75f})
+        {
+            float branchLength = position == 0.45f ? 5.0f : 3.5f;
+
+            int baseX = x + lroundf(ARM_LENGTH * position * dx);
+            int baseY = y + lroundf(ARM_LENGTH * position * dy);
+
+            for (int side : {-1, 1})
+            {
+                float branchAngle = angle + side * PI_F / 4.0f;
+
+                int branchX = baseX +
+                    lroundf(branchLength * cosf(branchAngle));
+
+                int branchY = baseY +
+                    lroundf(branchLength * sinf(branchAngle));
+
+                tft.drawLine(baseX, baseY, branchX, branchY, color);
+            }
+        }
+    }
+
+    // Dezenter Mittelpunkt
+    tft.fillCircle(x, y, 2, color);
 }

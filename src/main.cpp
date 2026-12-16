@@ -2,7 +2,7 @@
 #include <Arduino.h>
 #include "NTC.h"
 #include "TFTDisplay.h"
-#include "averaging.h"
+#include "history.h"
 #include "app_data.h"
 #include "Button.h"
 
@@ -20,7 +20,7 @@ constexpr int MICROPHONE_PIN = 35;
 // Sensor-Messung
 // --------------------------------------------------
 
-constexpr unsigned long SENSOR_INTERVAL = 2000; // Start einer Messreihe alle 2 s
+constexpr unsigned long SENSOR_INTERVAL = 1000; // Start einer Messreihe alle xxx ms
 constexpr unsigned long SAMPLE_INTERVAL = 10;   // Abstand zwischen Messpaaren
 constexpr int SENSOR_SAMPLES = 30;              // Anzahl der Messpaare
 
@@ -58,9 +58,11 @@ void setup()
 
     tftDisplay.init();
     button.init();
-    ntc.init();
 
-    tftDisplay.setCurrentPage(Screen::TEMPERATURE_CHART);
+    analogReadResolution(12);
+    analogSetPinAttenuation(32, ADC_11db);
+    analogSetPinAttenuation(34, ADC_11db);
+    ntc.init();
 
     Serial.println("Temperaturstation gestartet");
 }
@@ -113,9 +115,9 @@ void loop()
 
     if (now - lastMicDiagnosticTime >= 1000)
     {
-        Serial.print("Max. Mikrofon-Sampleabstand: ");
-        Serial.print(maxMicSampleGapUs);
-        Serial.println(" us");
+        // Serial.print("Max. Mikrofon-Sampleabstand: ");
+        // Serial.print(maxMicSampleGapUs);
+        // Serial.println(" us");
 
         maxMicSampleGapUs = 0;
         lastMicDiagnosticTime = now;
@@ -129,9 +131,9 @@ void loop()
         if (amplitude > CLAP_THRESHOLD &&
             now - lastClapTime > CLAP_LOCKOUT)
         {
-            Serial.println("Klatsch erkannt!");
-            Serial.print("Amplitude: ");
-            Serial.println(amplitude);
+            // Serial.println("Klatsch erkannt!");
+            // Serial.print("Amplitude: ");
+            // Serial.println(amplitude);
 
             lastClapTime = now;
             tftDisplay.nextPage();
@@ -165,8 +167,10 @@ void loop()
     static int ntcMillivoltSum = 0;
 
     static int averageCount = 0;
+    static bool firstMeasurementSet = false;
 
     now = millis();
+
 
     // Eine neue Messreihe starten, wenn das Intervall abgelaufen ist.
     if (!collectingSamples && now - lastSensorTime >= SENSOR_INTERVAL)
@@ -201,21 +205,21 @@ void loop()
             float temperature =
                 ntc.measure(averageUccMillivolts, averageNtcMillivolts);
 
-            averaging_update(temperature);
+            history_update(temperature);
             update_appData(temperature);
 
-            Serial.print("Aussentemperatur: ");
-            Serial.print(temperature, 1);
-            Serial.println(" °C");
-
-            // Anzeige entsprechend AVERAGE_COUNT aktualisieren.
-            if (averageCount++ % AVERAGE_COUNT == 0)
+            if (!firstMeasurementSet)
             {
-                Serial.print("Durchschnittstemperatur: ");
-                Serial.print(app.averageTemperature, 1);
-                Serial.println(" °C");
+    
+                tftDisplay.setTemperature(temperature);
+                firstMeasurementSet = true;
+            }
 
-                tftDisplay.setMeasurements(app.averageTemperature, 0);
+            // Anzeige nach 30s aktualisieren.
+            if (app.validSamples > 0 && averageCount++ % 30 == 0)
+            {
+                Serial.println("Temperatur gesetzt");
+                tftDisplay.setTemperature(temperature);
             }
 
             // Messreihe zurücksetzen.

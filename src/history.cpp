@@ -1,9 +1,9 @@
-#include "averaging.h"
+#include "history.h"
 #include "app_data.h"
 
 
 
-void averaging_update(float temperature)
+void history_update(float temperature)
 {
     static float tempSum = 0.0f;
     static int sampleCount = 0;
@@ -11,7 +11,7 @@ void averaging_update(float temperature)
     tempSum += temperature;
     sampleCount++;
 
-    if (sampleCount >= AVERAGE_COUNT)
+    if (sampleCount >= HISTORY_AVERAGE_COUNT)
     {
         float average = tempSum / sampleCount;
 

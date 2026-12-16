@@ -15,6 +15,14 @@ void NTC::init() {
 float NTC::measure(float uccMillivolts, float ntcMillivolts) {
     float resistance = toR(ntcMillivolts, uccMillivolts);
 
+    // Serial.print("UCC: ");
+    // Serial.print(uccMillivolts, 1);
+    // Serial.print(" mV | NTC: ");
+    // Serial.print(ntcMillivolts, 1);
+    // Serial.print(" mV | R: ");
+    // Serial.print(resistance, 1);
+    // Serial.println(" Ohm");
+
     if (isnan(resistance)) {
         return NAN;
     }
