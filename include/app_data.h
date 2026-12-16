@@ -1,6 +1,6 @@
 #pragma once
+#include "config.h"
 
-constexpr int HISTORY_SIZE = 1008;
 
 struct AppData
 {
@@ -14,6 +14,6 @@ struct AppData
     int validSamples = 0;
 };
 
-void update_appData(float temperature);
+bool update_appData(float temperature);
 
 extern AppData app;

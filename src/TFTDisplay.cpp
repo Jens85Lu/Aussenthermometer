@@ -19,12 +19,16 @@ void TFTDisplay::setCurrentPage(Screen page)
     drawCurrentPage();
 }
 
-void TFTDisplay::setTemperature(float temperature)
+void TFTDisplay::update()
 {
-    this->temperature = temperature;
+    this->temperature = app.temperature;
     drawCurrentPage();
 }
 
+Screen TFTDisplay::getCurrentPage() const
+{
+    return currentPage;
+}
 
 void TFTDisplay::drawCurrentPage()
 {
@@ -149,7 +153,7 @@ void TFTDisplay::drawTemperatureValue()
 
 void TFTDisplay::drawTemperatureGraph()
 {
-    constexpr int GRAPH_POINTS = 144;
+    constexpr int GRAPH_POINTS = 132;
 
     int count = app.validSamples;
 
@@ -203,6 +207,13 @@ void TFTDisplay::drawTemperatureGraph()
 
     float middleTemp = (graphMin + graphMax) / 2.0f;
 
+    if (fabs(middleTemp - roundf(middleTemp)) > 0.001f)
+    {
+        graphMax += 1;
+        middleTemp = (graphMin + graphMax) / 2.0f;
+    }
+    
+
     // Graphbereich auf dem Display
     constexpr int GRAPH_LEFT = 26;
     constexpr int GRAPH_RIGHT = 157;
@@ -216,7 +227,7 @@ void TFTDisplay::drawTemperatureGraph()
     tft.setTextSize(2);
     tft.setTextColor(0xFD20);
     tft.setCursor(108, 3);
-    tft.print(temperature, 1);
+    tft.print(app.temperatureHistory[app.historyIndex], 1);
     //tft.print("C");
 
     // Y-Achsenbeschriftung
@@ -321,9 +332,10 @@ void TFTDisplay::nextPage()
     case Screen::TEMPERATURE_CHART:
         currentPage = Screen::TEMPERATURE;
         break;
+        
     }
 
-    drawCurrentPage();
+    update();
 }
 
 void TFTDisplay::printTemperatureUnit(uint16_t color)

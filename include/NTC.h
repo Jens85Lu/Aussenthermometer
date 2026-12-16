@@ -7,6 +7,7 @@ class NTC {
         NTC(int ntcPin);
         void init();
         float measure(float uccMillivolts, float ntcMillivolts);
+        bool calib(float temp1, float temp1_ref, float temp2, float temp2_ref);
 
 
     private:

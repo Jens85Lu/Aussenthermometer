@@ -50,3 +50,58 @@ float NTC::toTemperature(float resistance)
 
     return temperatureK - 273.15f;
 }
+
+
+bool NTC::calib(float temp1, float temp1_ref,
+                float temp2, float temp2_ref)
+{
+    // Celsius in Kelvin umrechnen
+    temp1     += 273.15f;
+    temp1_ref += 273.15f;
+    temp2     += 273.15f;
+    temp2_ref += 273.15f;
+
+    // Gültige Temperaturen prüfen
+    if (!isfinite(temp1) || !isfinite(temp1_ref) ||
+        !isfinite(temp2) || !isfinite(temp2_ref) ||
+        temp1 <= 0 || temp1_ref <= 0 ||
+        temp2 <= 0 || temp2_ref <= 0)
+    {
+        return false;
+    }
+
+    float x1 = 1.0f / temp1_ref;
+    float x2 = 1.0f / temp2_ref;
+    float x0 = 1.0f / _T0;
+
+    // Vermeidung einer Division durch nahezu null
+    if (fabsf(x1 - x2) < 1e-7f)
+        return false;
+
+    // Logarithmierte Widerstände aus bisheriger Kennlinie
+    float y1 = logf(_R0) + _beta * (1.0f / temp1 - x0);
+    float y2 = logf(_R0) + _beta * (1.0f / temp2 - x0);
+
+    // Neue Parameter berechnen
+    float newBeta = (y1 - y2) / (x1 - x2);
+
+    float newR0 = expf(
+        (y2 * x1 - y1 * x2 + x0 * (y1 - y2))
+        / (x1 - x2)
+    );
+
+    if (!isfinite(newBeta) || !isfinite(newR0) ||
+        newBeta <= 0 || newR0 <= 0)
+    {
+        return false;
+    }
+
+    // Parameter übernehmen
+    _beta = newBeta;
+    _R0 = newR0;
+
+    Serial.printf("Neuer Beta-Wert: %.2f\n", _beta);
+    Serial.printf("Neuer R0-Wert: %.2f\n", _R0);
+
+    return true;
+}

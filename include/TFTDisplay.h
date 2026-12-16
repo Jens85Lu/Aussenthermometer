@@ -12,11 +12,12 @@ class TFTDisplay
 public:
     TFTDisplay();
     void init();
-    void setTemperature(float temperature);
+    void update();
     void nextPage();
     void previousPage();
     void drawCurrentPage();
     void setCurrentPage(Screen page);
+    Screen getCurrentPage() const;
 
 private:
     // Zustand

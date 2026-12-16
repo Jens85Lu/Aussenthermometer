@@ -1,10 +1,11 @@
-
+#include "config.h"
 #include <Arduino.h>
 #include "NTC.h"
 #include "TFTDisplay.h"
-#include "history.h"
 #include "app_data.h"
 #include "Button.h"
+
+
 
 // --------------------------------------------------
 // Hardware
@@ -14,13 +15,14 @@ TFTDisplay tftDisplay;
 NTC ntc(34);
 Button button(17);
 
+
 constexpr int MICROPHONE_PIN = 35;
+
 
 // --------------------------------------------------
 // Sensor-Messung
 // --------------------------------------------------
 
-constexpr unsigned long SENSOR_INTERVAL = 1000; // Start einer Messreihe alle xxx ms
 constexpr unsigned long SAMPLE_INTERVAL = 10;   // Abstand zwischen Messpaaren
 constexpr int SENSOR_SAMPLES = 30;              // Anzahl der Messpaare
 
@@ -63,6 +65,18 @@ void setup()
     analogSetPinAttenuation(32, ADC_11db);
     analogSetPinAttenuation(34, ADC_11db);
     ntc.init();
+
+    //Kalibrierung 2 Punkte
+    bool success = ntc.calib(21.0f, 20.0f, 12.6f, 9.6f);
+
+    if (success)
+    {
+        Serial.println("Kalibrierung erfolgreich");
+    }
+    else
+    {
+        Serial.println("Kalibrierung fehlgeschlagen");
+    }
 
     Serial.println("Temperaturstation gestartet");
 }
@@ -171,11 +185,15 @@ void loop()
 
     now = millis();
 
-
     // Eine neue Messreihe starten, wenn das Intervall abgelaufen ist.
     if (!collectingSamples && now - lastSensorTime >= SENSOR_INTERVAL)
     {
-        lastSensorTime = now;
+        lastSensorTime += SENSOR_INTERVAL;
+        if (now - lastSensorTime >= SENSOR_INTERVAL)
+        {
+            lastSensorTime = now;
+        }
+
         collectingSamples = true;
 
         // Erste Messung sofort ermöglichen.
@@ -205,21 +223,29 @@ void loop()
             float temperature =
                 ntc.measure(averageUccMillivolts, averageNtcMillivolts);
 
-            history_update(temperature);
-            update_appData(temperature);
+              
+            if (update_appData(temperature))
+            {
+                if (tftDisplay.getCurrentPage() == Screen::TEMPERATURE_CHART)
+                {
+                    tftDisplay.drawCurrentPage();
+                }   
+            }
 
+            
             if (!firstMeasurementSet)
             {
-    
-                tftDisplay.setTemperature(temperature);
+                tftDisplay.update();
                 firstMeasurementSet = true;
             }
 
-            // Anzeige nach 30s aktualisieren.
-            if (app.validSamples > 0 && averageCount++ % 30 == 0)
+            // Anzeige mit EMA aktualisieren.
+            if (averageCount++ % 10 == 0)
             {
-                Serial.println("Temperatur gesetzt");
-                tftDisplay.setTemperature(temperature);
+                if (tftDisplay.getCurrentPage() == Screen::TEMPERATURE)
+                {
+                    tftDisplay.update();
+                }
             }
 
             // Messreihe zurücksetzen.
