@@ -34,8 +34,11 @@ constexpr int CLAP_THRESHOLD = 3000;
 constexpr unsigned long CLAP_LOCKOUT = 800;
 constexpr unsigned long MIC_SAMPLE_INTERVAL = 1; // Mindestabstand in ms
 
-unsigned long lastClapTime = 0;
+constexpr unsigned long DOUBLE_CLAP_INTERVAL = 500; // ms
 
+bool clapDetected = false;
+bool previousClap = false;
+unsigned long lastClapTime = 0;
 // --------------------------------------------------
 // Hilfsfunktion: Batteriespannung messen
 // --------------------------------------------------
@@ -77,6 +80,17 @@ void setup()
     }
 
     Serial.println("Temperaturstation gestartet");
+
+    Serial.println("\n--- Speicherstatus ---");
+
+    Serial.printf("Heap gesamt:             %u Byte\n", ESP.getHeapSize());
+    Serial.printf("Heap frei:               %u Byte\n", ESP.getFreeHeap());
+    Serial.printf("Heap-Minimum:            %u Byte\n", ESP.getMinFreeHeap());
+    Serial.printf("Groesster freier Block:  %u Byte\n", ESP.getMaxAllocHeap());
+
+    Serial.printf("History-Array:           %u Byte\n",
+                (unsigned)sizeof(app.temperatureHistory));
+    
 }
 
 // --------------------------------------------------
@@ -125,29 +139,58 @@ void loop()
     // Diagnose: Wie groß war der maximale Abstand zwischen Samples?
     now = millis();
 
-    if (now - lastMicDiagnosticTime >= 1000)
-    {
-        // Serial.print("Max. Mikrofon-Sampleabstand: ");
-        // Serial.print(maxMicSampleGapUs);
-        // Serial.println(" us");
+    // if (now - lastMicDiagnosticTime >= 1000)
+    // {
+    //     Serial.print("Max. Mikrofon-Sampleabstand: ");
+    //     Serial.print(maxMicSampleGapUs);
+    //     Serial.println(" us");
 
-        maxMicSampleGapUs = 0;
-        lastMicDiagnosticTime = now;
-    }
+    //     maxMicSampleGapUs = 0;
+    //     lastMicDiagnosticTime = now;
+    // }
 
     // Alle 100 ms die Mikrofonamplitude auswerten.
     if (now - windowStart >= 100)
     {
         int amplitude = maxValue - minValue;
 
-        if (amplitude > CLAP_THRESHOLD &&
-            now - lastClapTime > CLAP_LOCKOUT)
+        if (amplitude > CLAP_THRESHOLD && !clapDetected)
         {
-            // Serial.println("Klatsch erkannt!");
-            // Serial.print("Amplitude: ");
-            // Serial.println(amplitude);
+            clapDetected = true;
 
-            lastClapTime = now;
+            if (previousClap &&
+                now - lastClapTime <= DOUBLE_CLAP_INTERVAL)
+            {
+                Serial.println("Doppelklatscher erkannt!");
+                previousClap = false;
+
+                if (tftDisplay.getCurrentPage() == Screen::TEMPERATURE_CHART)
+                {
+                    nextDisplayHistory();
+                    tftDisplay.drawCurrentPage();
+                }
+            }
+            else
+            {
+                Serial.println("Erster Klatscher erkannt!");
+                lastClapTime = now;
+                previousClap = true;
+            }
+        }
+
+        // Erst wieder einen Klatscher zulassen,
+        // wenn die Amplitude unter die Schwelle fällt.
+        if (amplitude <= CLAP_THRESHOLD)
+        {
+            clapDetected = false;
+        }
+
+        // Zeitfenster für den zweiten Klatscher abgelaufen
+        if (previousClap &&
+            now - lastClapTime > DOUBLE_CLAP_INTERVAL)
+        {
+            Serial.println("Einfachklatscher bestaetigt!");
+            previousClap = false;
             tftDisplay.nextPage();
         }
 
@@ -156,6 +199,7 @@ void loop()
         maxValue = 0;
         windowStart = now;
     }
+
 
     // ==============================================
     // 2. Taster abfragen

@@ -1,0 +1,14 @@
+Bitte analysiere zunächst die Anforderungen in `tagesmittelwerte_30_tage_erweiterung.md` und meinen bestehenden ESP32-Code.
+
+Erstelle einen konkreten, schrittweisen Implementierungsplan. Berücksichtige dabei insbesondere:
+- die vorhandene Programmstruktur und bestehende Funktionen,
+- mögliche Konflikte mit der bisherigen Temperaturhistorie,
+- WLAN und NTP,
+- zuverlässige Tageswechsel,
+- LittleFS und Wiederherstellung nach Neustarts,
+- Flash-Schreibzyklen,
+- das neue 30-Tage-Balkendiagramm.
+
+**Ändere zunächst keine Dateien.** Erkläre mir, welche bestehenden Dateien betroffen wären, welche neuen Dateien eventuell nötig sind und in welcher Reihenfolge du vorgehen würdest.
+
+Warte anschließend auf meine Freigabe.

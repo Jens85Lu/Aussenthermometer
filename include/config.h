@@ -5,6 +5,11 @@ constexpr int EMA_TAU = 5000;          // ms
 
 
 constexpr int HISTORY_AVERAGE_COUNT = 60; // 60s = 1 Minute pro Historypunkt
-constexpr int HISTORY_SIZE = 1440;       // gespeicherte Minuten im History Puffer
+constexpr int HISTORY_SIZE = 10080;
 
-constexpr int DISPLAY_HISTORY_POINTS = 360; // angezeigte Minuten auf dem Display
+// Verfügbare Zeitfenster
+constexpr int DISPLAY_HISTORY_1H = 60;
+constexpr int DISPLAY_HISTORY_6H = 360;
+constexpr int DISPLAY_HISTORY_24H = 1440;
+constexpr int DISPLAY_HISTORY_7D = 10080;
+

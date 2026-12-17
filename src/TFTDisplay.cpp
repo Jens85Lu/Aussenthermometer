@@ -180,7 +180,7 @@ void TFTDisplay::drawTemperatureGraph()
 {
     constexpr int GRAPH_POINTS = 132;
 
-    int count = min(app.validSamples, DISPLAY_HISTORY_POINTS);
+    int count = min(app.validSamples, displayHistoryPoints);
 
     tft.setRotation(1);
     tft.fillScreen(0x0861);
@@ -191,7 +191,7 @@ void TFTDisplay::drawTemperatureGraph()
         tft.setTextColor(0xFD20);
 
         tft.setCursor(15, 45);
-        tft.print(DISPLAY_HISTORY_POINTS / 60);
+        tft.print(displayHistoryPoints / 60);
         tft.print("h Diagramm");
 
         tft.setTextSize(2);
@@ -207,7 +207,7 @@ void TFTDisplay::drawTemperatureGraph()
         tft.setTextColor(0xFD20);
         tft.setCursor(4, 4);
         tft.print("TEMPERATUR ");
-        tft.print(DISPLAY_HISTORY_POINTS / 60);
+        tft.print(displayHistoryPoints / 60);
         tft.print("h");
     }
 
@@ -321,11 +321,11 @@ void TFTDisplay::drawTemperatureGraph()
 
     // Linke Beschriftung
     tft.setCursor(GRAPH_LEFT, 116);
-    printTimeLabel(DISPLAY_HISTORY_POINTS);
+    printTimeLabel(displayHistoryPoints);
 
     // Mittlere Beschriftung
     tft.setCursor(GRAPH_LEFT + GRAPH_WIDTH / 2 - 7, 116);
-    printTimeLabel(DISPLAY_HISTORY_POINTS / 2);
+    printTimeLabel(displayHistoryPoints / 2);
 
     // Rechte Beschriftung
     tft.setCursor(GRAPH_RIGHT - 13, 116);
@@ -369,7 +369,7 @@ void TFTDisplay::drawTemperatureGraph()
 
         int x = GRAPH_RIGHT -
                 (count - 1 - historyPosition) *
-                GRAPH_WIDTH / (DISPLAY_HISTORY_POINTS - 1);
+                GRAPH_WIDTH / (displayHistoryPoints - 1);
 
         // Y: Temperatur auf Displaykoordinaten abbilden
         int y = GRAPH_BOTTOM -

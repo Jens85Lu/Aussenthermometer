@@ -16,4 +16,9 @@ struct AppData
 
 bool update_appData(float temperature);
 
+void nextDisplayHistory();
+
 extern AppData app;
+
+// Aktuell ausgewähltes Zeitfenster
+extern int displayHistoryPoints;

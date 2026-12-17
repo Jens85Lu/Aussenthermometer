@@ -6,6 +6,8 @@ static EMA ema(static_cast<float>(EMA_TAU), static_cast<float>(SENSOR_INTERVAL))
 
 AppData app;
 
+int displayHistoryPoints = DISPLAY_HISTORY_1H;
+
 bool update_appData(float temperature)
 {
     app.temperature = ema.update(temperature);
@@ -37,5 +39,19 @@ bool update_appData(float temperature)
     }
 
     return false;
-    
+}
+
+void nextDisplayHistory()
+{
+    if (displayHistoryPoints == DISPLAY_HISTORY_1H)
+        displayHistoryPoints = DISPLAY_HISTORY_6H;
+
+    else if (displayHistoryPoints == DISPLAY_HISTORY_6H)
+        displayHistoryPoints = DISPLAY_HISTORY_24H;
+
+    else if (displayHistoryPoints == DISPLAY_HISTORY_24H)
+        displayHistoryPoints = DISPLAY_HISTORY_7D;
+
+    else
+        displayHistoryPoints = DISPLAY_HISTORY_1H;
 }
