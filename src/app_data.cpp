@@ -6,6 +6,7 @@ static EMA ema(static_cast<float>(EMA_TAU), static_cast<float>(SENSOR_INTERVAL))
 
 AppData app;
 
+static int sampleCount = 0;
 int displayHistoryPoints = DISPLAY_HISTORY_1H;
 
 bool update_appData(float temperature)
@@ -15,7 +16,6 @@ bool update_appData(float temperature)
     // Update returns true when new history data are added
 
     static float tempSum = 0.0f;
-    static int sampleCount = 0;
 
     tempSum += temperature;
     sampleCount++;
@@ -41,6 +41,17 @@ bool update_appData(float temperature)
     return false;
 }
 
+int getSecondsUntilTwoHistoryPoints()
+{
+    int missingSamples =
+        (2 - app.validSamples) * HISTORY_AVERAGE_COUNT - sampleCount;
+
+    if (missingSamples < 0)
+        missingSamples = 0;
+
+    return missingSamples * SENSOR_INTERVAL / 1000;
+}
+
 void nextDisplayHistory()
 {
     if (displayHistoryPoints == DISPLAY_HISTORY_1H)
@@ -50,7 +61,7 @@ void nextDisplayHistory()
         displayHistoryPoints = DISPLAY_HISTORY_24H;
 
     else if (displayHistoryPoints == DISPLAY_HISTORY_24H)
-        displayHistoryPoints = DISPLAY_HISTORY_7D;
+        displayHistoryPoints = DISPLAY_HISTORY_4D;
 
     else
         displayHistoryPoints = DISPLAY_HISTORY_1H;

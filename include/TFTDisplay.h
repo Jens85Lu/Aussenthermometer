@@ -1,10 +1,13 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7735.h>
 
+static constexpr int TFT_BL = 25;
+
 enum class Screen
 {
     TEMPERATURE,
     TEMPERATURE_CHART,
+    BLACK_SCREEN
 };
 
 class TFTDisplay
@@ -12,6 +15,8 @@ class TFTDisplay
 public:
     TFTDisplay();
     void init();
+    void turnOff();
+    void turnOn();
     void update();
     void nextPage();
     void previousPage();
@@ -41,6 +46,7 @@ private:
     void printTemperatureUnit(uint16_t color);
 
     void printTimeLabel(int minutes);
-    
+
+    void drawThermometer(int x, int y, uint16_t color);
     void drawSnowflake(int x, int y, uint16_t color);
 };

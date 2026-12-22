@@ -16,6 +16,13 @@ Button button(17);
 
 constexpr int MICROPHONE_PIN = 35;
 
+// --------------------------------------------------
+// Screen-Saver
+// --------------------------------------------------
+
+unsigned long lastInteractionTime = 0;
+constexpr unsigned long SCREEN_SAVER_TIMEOUT = 5UL * 60UL * 1000UL; // 5min
+
 
 // --------------------------------------------------
 // Sensor-Messung
@@ -90,7 +97,7 @@ void setup()
 
     Serial.printf("History-Array:           %u Byte\n",
                 (unsigned)sizeof(app.temperatureHistory));
-    
+        
 }
 
 // --------------------------------------------------
@@ -98,8 +105,27 @@ void setup()
 // --------------------------------------------------
 
 void loop()
-{
-    unsigned long now = millis();
+{   
+    static unsigned long lastGraphUpdate = 0;
+
+    if (tftDisplay.getCurrentPage() == Screen::TEMPERATURE_CHART &&
+        app.validSamples < 2 &&
+        millis() - lastGraphUpdate >= 1000)
+    {
+        lastGraphUpdate = millis();
+        tftDisplay.drawCurrentPage();
+    }
+
+    // --------------------------------------------------
+    // Screen-Saver
+    // --------------------------------------------------
+
+    if (tftDisplay.getCurrentPage() != Screen::BLACK_SCREEN &&
+        millis() - lastInteractionTime >= SCREEN_SAVER_TIMEOUT)
+    {
+        tftDisplay.setCurrentPage(Screen::BLACK_SCREEN);
+        tftDisplay.turnOff();
+    }
 
     // ==============================================
     // 1. Mikrofon abtasten
@@ -107,11 +133,11 @@ void loop()
 
     static unsigned long lastMicSampleTimeUs = 0;
     static unsigned long maxMicSampleGapUs = 0;
-    static unsigned long lastMicDiagnosticTime = now;
+    static unsigned long lastMicDiagnosticTime = millis();
 
     static bool hasPreviousMicSample = false;
 
-    static unsigned long windowStart = now;
+    static unsigned long windowStart = millis();
     static int minValue = 4095;
     static int maxValue = 0;
 
@@ -137,7 +163,7 @@ void loop()
     }
 
     // Diagnose: Wie groß war der maximale Abstand zwischen Samples?
-    now = millis();
+    unsigned long now = millis();
 
     // if (now - lastMicDiagnosticTime >= 1000)
     // {
@@ -181,14 +207,33 @@ void loop()
 
                     if (tftDisplay.getCurrentPage() == Screen::TEMPERATURE_CHART)
                     {
+                        Serial.println("Chart: Zeitfenster wechseln");
                         nextDisplayHistory();
                         tftDisplay.drawCurrentPage();
+                    }
+                    else if (tftDisplay.getCurrentPage() == Screen::BLACK_SCREEN)
+                    {
+                        Serial.println("Display wird aufgeweckt!");
+
+                        tftDisplay.turnOn();
+
+                        Serial.println("Display turnOn() ausgefuehrt");
+
                     }
                     break;
 
                 case 2:
                     Serial.println("Doppelklatscher bestaetigt!");
-                    tftDisplay.nextPage();
+
+                    if (tftDisplay.getCurrentPage() == Screen::BLACK_SCREEN)
+                    {
+                        tftDisplay.turnOn();
+                        tftDisplay.setCurrentPage(Screen::TEMPERATURE);
+                    }
+                    else
+                    {
+                        tftDisplay.nextPage();
+                    }
                     break;
 
                 case 3:
@@ -201,6 +246,7 @@ void loop()
             }
 
             clapCount = 0;
+            lastInteractionTime = millis();
         }
 
         // Neues Messfenster beginnen.
@@ -217,7 +263,17 @@ void loop()
     if (button.isPressed())
     {
         Serial.println("Button pressed, switching page");
-        tftDisplay.nextPage();
+        lastInteractionTime = millis();
+
+        if (tftDisplay.getCurrentPage() == Screen::BLACK_SCREEN)
+        {
+            tftDisplay.turnOn();
+            tftDisplay.setCurrentPage(Screen::TEMPERATURE);
+        }
+        else
+        {
+            tftDisplay.nextPage();
+        }
     }
 
     // ==============================================

@@ -18,6 +18,8 @@ bool update_appData(float temperature);
 
 void nextDisplayHistory();
 
+int getSecondsUntilTwoHistoryPoints();
+
 extern AppData app;
 
 // Aktuell ausgewähltes Zeitfenster

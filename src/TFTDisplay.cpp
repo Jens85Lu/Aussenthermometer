@@ -12,6 +12,29 @@ void TFTDisplay::init()
     tft.initR(INITR_BLACKTAB);
     tft.setRotation(1);
     tft.fillScreen(ST77XX_BLACK);
+    pinMode(TFT_BL, OUTPUT);
+    digitalWrite(TFT_BL, HIGH);
+}
+
+void TFTDisplay::turnOff()
+{
+    tft.enableDisplay(false);
+    tft.enableSleep(true);
+    digitalWrite(TFT_BL, LOW);
+}
+
+void TFTDisplay::turnOn()
+{
+
+    tft.enableSleep(false);
+    delay(150);
+
+    tft.enableDisplay(true);
+    delay(100);
+
+    digitalWrite(TFT_BL, HIGH);
+
+    setCurrentPage(Screen::TEMPERATURE);
 }
 
 void TFTDisplay::setCurrentPage(Screen page)
@@ -41,11 +64,34 @@ void TFTDisplay::drawCurrentPage()
     case Screen::TEMPERATURE_CHART:
         drawTemperatureGraph();
         break;
+    case Screen::BLACK_SCREEN:
+        turnOff();
+        break;
     default:
         currentPage = Screen::TEMPERATURE;
         drawTemperatureValue();
         break;
     }
+}
+
+void TFTDisplay::nextPage()
+{
+    switch (currentPage)
+    {
+    case Screen::TEMPERATURE:
+        currentPage = Screen::TEMPERATURE_CHART;
+        break;
+
+    case Screen::TEMPERATURE_CHART:
+        currentPage = Screen::TEMPERATURE;
+        break;
+    case Screen::BLACK_SCREEN:
+        currentPage = Screen::TEMPERATURE;
+        break;
+        
+    }
+
+    update();
 }
 
 void TFTDisplay::drawOverview()
@@ -93,64 +139,88 @@ void TFTDisplay::drawOverview()
     tft.print("%");
 }
 
+
+
 void TFTDisplay::drawTemperatureValue()
 {
+    constexpr uint16_t BACKGROUND = 0x0861;
+    constexpr uint16_t FROST_BLUE = 0x051F;
+    constexpr uint16_t WARM_ORANGE = 0xFD20;
+
     tft.setRotation(1);
-    tft.fillScreen(0x0861);
+    tft.fillScreen(BACKGROUND);
 
-    // Temperaturabhängige Farbe
-    uint16_t color;
+    const float displayTemp = roundf(temperature * 10.0f) / 10.0f;
+    const bool frost = displayTemp < 0.0f;
+    const float absTemp = fabsf(displayTemp);
 
-    static bool frost = false;
-    if (temperature < 0)
-    {
-        frost = true;
-        color = 0x051F;
-        
-    } else 
-    {
-        frost = false;
-        color = 0xFD20;
-    }
-    
+    const uint16_t color = frost ? FROST_BLUE : WARM_ORANGE;
+
     // Überschrift
     tft.setTextColor(color);
     tft.setTextSize(1);
-    tft.setCursor(8, 19);
-    tft.print("AUSSENTEMPERATUR");
 
-    // Obere Trennlinie
-        tft.drawFastHLine(8, 32, 144, 0x528A);
+    drawThermometer(7, 9, color);
 
-    // Ganzzahl groß zeichnen
-    tft.setTextSize(7);
-    tft.setCursor(25, 55);
-
-    temperature = round(temperature * 10.0f) / 10.0f;
-    
-    if(frost)
+    if (frost)
     {
-        drawSnowflake(140,19, 0x051F);
+        tft.setCursor(25, 19);
+        tft.print("AUSSEN");
+        tft.setTextSize(2);
+        tft.setCursor(67, 15);
+        tft.print("FROST");
+        drawSnowflake(140, 19, FROST_BLUE);
+    }
+    else
+    {   
+        tft.setTextSize(1);
+        tft.setCursor(45, 19);
+        tft.print("AUSSENTEMPERATUR");
+    }
+    // Trennlinie
+    tft.drawFastHLine(8, 35, 144, 0x528A);
+
+    const int integerPart = static_cast<int>(absTemp);
+    const int decimalPart =
+        static_cast<int>(roundf(absTemp * 10.0f)) % 10;
+
+    char integerBuffer[8];
+    snprintf(integerBuffer, sizeof(integerBuffer), "%d", integerPart);
+
+    // Positionierung
+    const int digitWidth = strlen(integerBuffer) * 42;
+    const int minusWidth = frost ? 18 : 0;
+
+    const int startX = (160 - digitWidth - minusWidth) / 2 - 12;
+
+    // Kurzes Minuszeichen
+    if (frost)
+    {
+        tft.setTextSize(3);
+        tft.setTextColor(color);
+        tft.setCursor(startX, 73);
+        tft.print("-");
     }
 
+    // Große Ganzzahl
+    tft.setTextSize(7);
     tft.setTextColor(color);
+    tft.setCursor(startX + minusWidth + 5, 55);
+    tft.print(integerBuffer);
 
-    temperature = fabsf(temperature);
-    int integerPart = static_cast<int>(temperature);
-    tft.print(integerPart);
+    const int x = tft.getCursorX();
 
-    // Position nach der Ganzzahl merken
-    int x = tft.getCursorX();
-
-    // Komma und Nachkommastelle kleiner zeichnen
-    tft.setTextSize(4);
-    tft.setCursor(x-9, 75);
+    // Nachkommastelle
+    tft.setTextSize(3);
+    tft.setCursor(x - 12, 83);
     tft.print(".");
-    tft.print(abs(static_cast<int>(temperature * 10)) % 10);
+    tft.print(decimalPart);
 
-    // Gradzeichen und Celsius
+    // Gradzeichen
     printTemperatureUnit(color);
 }
+
+
 
 void TFTDisplay::printTimeLabel(int minutes)
 {
@@ -162,17 +232,30 @@ void TFTDisplay::printTimeLabel(int minutes)
         tft.print(minutes);
         tft.print("m");
     }
-    else if (remainingMinutes == 0)
+    else if (hours < 24)
     {
         tft.print(hours);
         tft.print("h");
+
+        if (remainingMinutes > 0)
+        {
+            tft.print(remainingMinutes);
+            tft.print("m");
+        }
     }
     else
     {
-        tft.print(hours);
-        tft.print("h");
-        tft.print(remainingMinutes);
-        tft.print("m");
+        int days = hours / 24;
+        int remainingHours = hours % 24;
+
+        tft.print(days);
+        tft.print("d");
+
+        if (remainingHours > 0)
+        {
+            tft.print(remainingHours);
+            tft.print("h");
+        }
     }
 }
 
@@ -189,14 +272,14 @@ void TFTDisplay::drawTemperatureGraph()
     {
         tft.setTextSize(2);
         tft.setTextColor(0xFD20);
-
         tft.setCursor(15, 45);
         tft.print(displayHistoryPoints / 60);
         tft.print("h Diagramm");
 
-        tft.setTextSize(2);
         tft.setCursor(15, 75);
-        tft.print("Warte 2min");
+        tft.print("Warte: ");
+        tft.print(getSecondsUntilTwoHistoryPoints());
+        tft.print(" s");
 
         return;
     }
@@ -205,10 +288,13 @@ void TFTDisplay::drawTemperatureGraph()
         // Überschrift
         tft.setTextSize(1);
         tft.setTextColor(0xFD20);
-        tft.setCursor(4, 4);
-        tft.print("TEMPERATUR ");
-        tft.print(displayHistoryPoints / 60);
-        tft.print("h");
+
+        tft.setCursor(5, 9);
+        tft.print("TEMPERATURVERLAUF");
+
+        tft.setTextSize(2);
+        tft.setCursor(120, 5);
+        printTimeLabel(displayHistoryPoints);
     }
 
     int oldestIndex =
@@ -259,13 +345,6 @@ void TFTDisplay::drawTemperatureGraph()
     constexpr int GRAPH_WIDTH = GRAPH_RIGHT - GRAPH_LEFT;
     constexpr int GRAPH_HEIGHT = GRAPH_BOTTOM - GRAPH_TOP;
 
-    // Aktuelle Temperatur oben rechts
-    tft.setTextSize(2);
-    tft.setTextColor(0xFD20);
-    tft.setCursor(108, 3);
-    tft.print(app.temperatureHistory[app.historyIndex], 1);
-    //tft.print("C");
-
     // Y-Achsenbeschriftung
     tft.setTextSize(2);
     tft.setTextColor(0xFD20);
@@ -309,7 +388,7 @@ void TFTDisplay::drawTemperatureGraph()
     tft.drawFastHLine(GRAPH_LEFT - 4, GRAPH_BOTTOM, 4, ST77XX_WHITE);
 
     // X-Achse
-    tft.setTextSize(1);
+    tft.setTextSize(2);
     tft.setTextColor(0xFC60);
 
     // Tick-Markierungen
@@ -320,15 +399,15 @@ void TFTDisplay::drawTemperatureGraph()
                     GRAPH_BOTTOM - 3, 4, ST77XX_WHITE);
 
     // Linke Beschriftung
-    tft.setCursor(GRAPH_LEFT, 116);
+    tft.setCursor(GRAPH_LEFT - 3, 111);
     printTimeLabel(displayHistoryPoints);
 
     // Mittlere Beschriftung
-    tft.setCursor(GRAPH_LEFT + GRAPH_WIDTH / 2 - 7, 116);
+    tft.setCursor(GRAPH_LEFT + GRAPH_WIDTH / 2 - 10, 111);
     printTimeLabel(displayHistoryPoints / 2);
 
     // Rechte Beschriftung
-    tft.setCursor(GRAPH_RIGHT - 13, 116);
+    tft.setCursor(GRAPH_RIGHT - 10, 111);
     printTimeLabel(0);
 
     // Temperaturkurve zeichnen
@@ -386,25 +465,6 @@ void TFTDisplay::drawTemperatureGraph()
     }
 }
 
-
-
-void TFTDisplay::nextPage()
-{
-    switch (currentPage)
-    {
-    case Screen::TEMPERATURE:
-        currentPage = Screen::TEMPERATURE_CHART;
-        break;
-
-    case Screen::TEMPERATURE_CHART:
-        currentPage = Screen::TEMPERATURE;
-        break;
-        
-    }
-
-    update();
-}
-
 void TFTDisplay::printTemperatureUnit(uint16_t color)
 {
     int x = tft.getCursorX();
@@ -423,6 +483,8 @@ void TFTDisplay::drawSnowflake(int x, int y, uint16_t color)
 {
     constexpr float PI_F = 3.14159265f;
     constexpr float ARM_LENGTH = 12.0f;
+    constexpr float BRANCH_LENGTH = 4.5f;
+    constexpr float BRANCH_POSITION = 0.6f;
 
     // Sechs gleichmäßig verteilte Arme
     for (int i = 0; i < 6; i++)
@@ -438,29 +500,39 @@ void TFTDisplay::drawSnowflake(int x, int y, uint16_t color)
 
         tft.drawLine(x, y, endX, endY, color);
 
-        // Zwei symmetrische Verzweigungen pro Arm
-        for (float position : {0.45f, 0.75f})
+        // Eine symmetrische Verzweigung pro Arm
+        int baseX = x + lroundf(ARM_LENGTH * BRANCH_POSITION * dx);
+        int baseY = y + lroundf(ARM_LENGTH * BRANCH_POSITION * dy);
+
+        for (int side : {-1, 1})
         {
-            float branchLength = position == 0.45f ? 5.0f : 3.5f;
+            float branchAngle = angle + side * PI_F / 4.0f;
 
-            int baseX = x + lroundf(ARM_LENGTH * position * dx);
-            int baseY = y + lroundf(ARM_LENGTH * position * dy);
+            int branchX = baseX +
+                lroundf(BRANCH_LENGTH * cosf(branchAngle));
 
-            for (int side : {-1, 1})
-            {
-                float branchAngle = angle + side * PI_F / 4.0f;
+            int branchY = baseY +
+                lroundf(BRANCH_LENGTH * sinf(branchAngle));
 
-                int branchX = baseX +
-                    lroundf(branchLength * cosf(branchAngle));
-
-                int branchY = baseY +
-                    lroundf(branchLength * sinf(branchAngle));
-
-                tft.drawLine(baseX, baseY, branchX, branchY, color);
-            }
+            tft.drawLine(baseX, baseY, branchX, branchY, color);
         }
     }
 
-    // Dezenter Mittelpunkt
+    // Mittelpunkt
     tft.fillCircle(x, y, 2, color);
 }
+
+
+void TFTDisplay::drawThermometer(int x, int y, uint16_t color)
+{
+    // Thermometer-Röhre
+    tft.drawRoundRect(x + 4, y, 7, 17, 3, color);
+
+    // Flüssigkeitssäule
+    tft.drawFastVLine(x + 7, y + 7, 9, color);
+
+    // Thermometer-Kugel
+    tft.drawCircle(x + 7, y + 18, 4, color);
+    tft.fillCircle(x + 7, y + 18, 2, color);
+}
+

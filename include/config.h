@@ -11,5 +11,5 @@ constexpr int HISTORY_SIZE = 10080;
 constexpr int DISPLAY_HISTORY_1H = 60;
 constexpr int DISPLAY_HISTORY_6H = 360;
 constexpr int DISPLAY_HISTORY_24H = 1440;
-constexpr int DISPLAY_HISTORY_7D = 10080;
+constexpr int DISPLAY_HISTORY_4D = 5760;
 
