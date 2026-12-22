@@ -12,7 +12,7 @@ bool update_appData(float temperature)
 {
     app.temperature = ema.update(temperature);
 
-    // History update returns true when new history data are added
+    // Update returns true when new history data are added
 
     static float tempSum = 0.0f;
     static int sampleCount = 0;
@@ -34,7 +34,7 @@ bool update_appData(float temperature)
 
         tempSum = 0.0f;
         sampleCount = 0;
-
+        // new history update
         return true;
     }
 

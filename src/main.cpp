@@ -34,10 +34,10 @@ constexpr int CLAP_THRESHOLD = 3000;
 constexpr unsigned long CLAP_LOCKOUT = 800;
 constexpr unsigned long MIC_SAMPLE_INTERVAL = 1; // Mindestabstand in ms
 
-constexpr unsigned long DOUBLE_CLAP_INTERVAL = 500; // ms
+constexpr unsigned long CLAP_INTERVAL = 400; // ms
 
-bool clapDetected = false;
-bool previousClap = false;
+bool clapNow = false;
+int clapCount = 0;
 unsigned long lastClapTime = 0;
 // --------------------------------------------------
 // Hilfsfunktion: Batteriespannung messen
@@ -68,7 +68,7 @@ void setup()
     ntc.init();
 
     //Kalibrierung 2 Punkte
-    bool success = ntc.calib(21.0f, 20.0f, 12.6f, 9.6f);
+    bool success = ntc.calib(19.3f, 19.3f, 4.4f, 4.4f);
 
     if (success)
     {
@@ -154,44 +154,53 @@ void loop()
     {
         int amplitude = maxValue - minValue;
 
-        if (amplitude > CLAP_THRESHOLD && !clapDetected)
+        if (amplitude > CLAP_THRESHOLD && !clapNow)
         {
-            clapDetected = true;
+            clapNow = true;
+            clapCount++;
+            lastClapTime = now;
 
-            if (previousClap &&
-                now - lastClapTime <= DOUBLE_CLAP_INTERVAL)
-            {
-                Serial.println("Doppelklatscher erkannt!");
-                previousClap = false;
-
-                if (tftDisplay.getCurrentPage() == Screen::TEMPERATURE_CHART)
-                {
-                    nextDisplayHistory();
-                    tftDisplay.drawCurrentPage();
-                }
-            }
-            else
-            {
-                Serial.println("Erster Klatscher erkannt!");
-                lastClapTime = now;
-                previousClap = true;
-            }
+            Serial.printf("Klatscher Nr. %d erkannt!\n", clapCount);
         }
 
         // Erst wieder einen Klatscher zulassen,
         // wenn die Amplitude unter die Schwelle fällt.
         if (amplitude <= CLAP_THRESHOLD)
         {
-            clapDetected = false;
+            clapNow = false;
         }
 
-        // Zeitfenster für den zweiten Klatscher abgelaufen
-        if (previousClap &&
-            now - lastClapTime > DOUBLE_CLAP_INTERVAL)
+        // Klatscherfolge abschließen, wenn 400 ms Ruhe vergangen sind.
+        if (clapCount > 0 &&
+            now - lastClapTime > CLAP_INTERVAL)
         {
-            Serial.println("Einfachklatscher bestaetigt!");
-            previousClap = false;
-            tftDisplay.nextPage();
+            switch (clapCount)
+            {
+                case 1:
+                    Serial.println("Einfachklatscher bestaetigt!");
+
+                    if (tftDisplay.getCurrentPage() == Screen::TEMPERATURE_CHART)
+                    {
+                        nextDisplayHistory();
+                        tftDisplay.drawCurrentPage();
+                    }
+                    break;
+
+                case 2:
+                    Serial.println("Doppelklatscher bestaetigt!");
+                    tftDisplay.nextPage();
+                    break;
+
+                case 3:
+                    Serial.println("Dreifachklatscher bestaetigt!");
+                    break;
+
+                default:
+                    Serial.println("Zu viele Klatscher erkannt!");
+                    break;
+            }
+
+            clapCount = 0;
         }
 
         // Neues Messfenster beginnen.
