@@ -75,7 +75,7 @@ void setup()
     ntc.init();
 
     //Kalibrierung 2 Punkte
-    bool success = ntc.calib(19.3f, 19.3f, 4.4f, 4.4f);
+    bool success = ntc.calib(21.3f, 20.9f, 2.3f, 0.4f);
 
     if (success)
     {
@@ -216,30 +216,36 @@ void loop()
                         Serial.println("Display wird aufgeweckt!");
 
                         tftDisplay.turnOn();
-
-                        Serial.println("Display turnOn() ausgefuehrt");
-
                     }
                     break;
 
                 case 2:
                     Serial.println("Doppelklatscher bestaetigt!");
+                    break;
+
+                case 3:
+                    Serial.println("Dreifachklatscher bestaetigt!");
+                    break;
+                
+                case 4:
+                    Serial.println("Vierfachklatscher bestaetigt!");
+                    break;
+                
+                case 5:
+                    Serial.println("Fünffachklatscher bestaetigt!");
 
                     if (tftDisplay.getCurrentPage() == Screen::BLACK_SCREEN)
                     {
                         tftDisplay.turnOn();
                         tftDisplay.setCurrentPage(Screen::TEMPERATURE);
+                        tftDisplay.update();
                     }
                     else
                     {
                         tftDisplay.nextPage();
                     }
                     break;
-
-                case 3:
-                    Serial.println("Dreifachklatscher bestaetigt!");
-                    break;
-
+                    
                 default:
                     Serial.println("Zu viele Klatscher erkannt!");
                     break;
@@ -269,6 +275,7 @@ void loop()
         {
             tftDisplay.turnOn();
             tftDisplay.setCurrentPage(Screen::TEMPERATURE);
+            tftDisplay.update();
         }
         else
         {

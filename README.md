@@ -21,7 +21,7 @@ Acoustic gesture control and an automatic display sleep mode provide convenient 
 - Large temperature display with decimal values
 - Frost indication with a snowflake symbol
 - Temperature history with one-minute resolution
-- Circular buffer storing up to seven days of measurements
+- Circular buffer storing up to four days of measurements
 - Temperature chart with selectable time ranges:
   - 1 hour
   - 6 hours
@@ -132,7 +132,7 @@ An exponential moving average with a time constant of five seconds is applied to
 
 The firmware records one averaged temperature value per minute.
 
-The history is stored in a circular buffer containing 10,080 entries, corresponding to seven days of measurements.
+The history is stored in a circular buffer containing 5,760 entries, corresponding to 4 days of measurements.
 
 The graph uses the stored values to calculate the visible temperature range and renders the data on the TFT display.
 

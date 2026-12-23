@@ -32,15 +32,15 @@ void TFTDisplay::turnOn()
     tft.enableDisplay(true);
     delay(100);
 
-    digitalWrite(TFT_BL, HIGH);
-
     setCurrentPage(Screen::TEMPERATURE);
+    update();
+    digitalWrite(TFT_BL, HIGH);
+    
 }
 
 void TFTDisplay::setCurrentPage(Screen page)
 {
     currentPage = page;
-    drawCurrentPage();
 }
 
 void TFTDisplay::update()
@@ -212,7 +212,7 @@ void TFTDisplay::drawTemperatureValue()
 
     // Nachkommastelle
     tft.setTextSize(3);
-    tft.setCursor(x - 12, 83);
+    tft.setCursor(x - 9, 83);
     tft.print(".");
     tft.print(decimalPart);
 
@@ -457,7 +457,7 @@ void TFTDisplay::drawTemperatureGraph()
 
         if (pixel > 0)
         {
-            tft.drawLine(previousX, previousY, x, y, ST77XX_GREEN);
+            drawThickLine(previousX, previousY, x, y, ST77XX_GREEN);
         }
 
         previousX = x;
@@ -534,5 +534,12 @@ void TFTDisplay::drawThermometer(int x, int y, uint16_t color)
     // Thermometer-Kugel
     tft.drawCircle(x + 7, y + 18, 4, color);
     tft.fillCircle(x + 7, y + 18, 2, color);
+}
+
+void TFTDisplay::drawThickLine(int x1, int y1, int x2, int y2, uint16_t color)
+{
+    tft.drawLine(x1, y1 - 1, x2, y2 - 1, color);
+    tft.drawLine(x1, y1,     x2, y2,     color);
+    tft.drawLine(x1, y1 + 1, x2, y2 + 1, color);
 }
 

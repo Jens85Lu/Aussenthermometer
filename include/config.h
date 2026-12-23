@@ -5,7 +5,7 @@ constexpr int EMA_TAU = 5000;          // ms
 
 
 constexpr int HISTORY_AVERAGE_COUNT = 60; // 60s = 1 Minute pro Historypunkt
-constexpr int HISTORY_SIZE = 10080;
+constexpr int HISTORY_SIZE = 4 * 24 * 60;
 
 // Verfügbare Zeitfenster
 constexpr int DISPLAY_HISTORY_1H = 60;

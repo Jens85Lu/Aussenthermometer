@@ -47,6 +47,9 @@ private:
 
     void printTimeLabel(int minutes);
 
+    void drawThickLine(int x1, int y1, int x2, int y2, uint16_t color);
+    
+
     void drawThermometer(int x, int y, uint16_t color);
     void drawSnowflake(int x, int y, uint16_t color);
 };
